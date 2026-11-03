@@ -4,6 +4,7 @@ import {
   createTransaction,
   updateTransaction,
   deleteTransaction,
+  deleteTransactions,
   amortizeTransaction,
 } from '../services/transactions.service.js';
 import { logError } from '../services/logger.js';
@@ -114,6 +115,22 @@ transactionsRouter.patch('/:id', async (req: Request, res: Response) => {
     res.status(200).json({ success: true, transaction: updated });
   } catch (err) {
     logError('Error updating transaction', err);
+    res.status(500).json({ success: false, error: err instanceof Error ? err.message : 'Unknown error' });
+  }
+});
+
+// POST /api/transactions/batch-delete - Delete multiple transactions
+transactionsRouter.post('/batch-delete', async (req: Request, res: Response) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      res.status(400).json({ success: false, error: 'Array of ids is required' });
+      return;
+    }
+    const count = await deleteTransactions(ids);
+    res.status(200).json({ success: true, count, message: `${count} transactions deleted` });
+  } catch (err) {
+    logError('Error batch deleting transactions', err);
     res.status(500).json({ success: false, error: err instanceof Error ? err.message : 'Unknown error' });
   }
 });

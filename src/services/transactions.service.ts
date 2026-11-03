@@ -139,6 +139,13 @@ export async function deleteTransaction(id: string | ObjectId): Promise<boolean>
   return result.deletedCount === 1;
 }
 
+export async function deleteTransactions(ids: (string | ObjectId)[]): Promise<number> {
+  const col = await getTransactionsCollection();
+  const objectIds = ids.map((id) => (typeof id === 'string' ? new ObjectId(id) : id));
+  const result = await col.deleteMany({ _id: { $in: objectIds } });
+  return result.deletedCount || 0;
+}
+
 export async function updateTransaction(
   id: string | ObjectId,
   updates: Partial<TransactionDoc>
