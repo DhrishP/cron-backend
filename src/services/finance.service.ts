@@ -22,7 +22,7 @@ export async function getComprehensiveMonthlySummary(
 
   // Use amortized monthly commitment from transactions if present, or subscriptions baseline
   const amortizedBurn = cashFlow.amortizedMonthly > 0 ? cashFlow.amortizedMonthly : subscriptionsMonthlyBurn;
-  const effectiveMonthlyBurn = Math.round((cashFlow.regularSpends + amortizedBurn) * 100) / 100;
+  const effectiveMonthlyBurn = Math.round((cashFlow.regularSpends + amortizedBurn - cashFlow.totalCredited) * 100) / 100;
 
   return {
     period,
