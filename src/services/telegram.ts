@@ -5,7 +5,7 @@ import { logInfo, logError } from './logger.js';
 import { categorizeWithDeepInfra } from './deepinfra.js';
 import { getComprehensiveMonthlySummary } from './finance.service.js';
 import { getAllSubscriptions, getUpcomingRenewals, EnrichedSubscription } from './subscriptions.service.js';
-import { createTransaction, amortizeTransaction, updateTransaction } from './transactions.service.js';
+import { createTransaction, amortizeTransaction, updateTransaction, type getDailySpend } from './transactions.service.js';
 
 let cachedChatId: string | number | null = process.env.TELEGRAM_CHAT_ID || null;
 
@@ -55,6 +55,25 @@ export async function sendTelegramMessage(chatId: string | number, text: string,
     logError('Failed to send Telegram message', err);
     return false;
   }
+}
+
+export async function sendDailySpendAlert(spend: Awaited<ReturnType<typeof getDailySpend>>): Promise<boolean> {
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!chatId) throw new Error('TELEGRAM_CHAT_ID is not configured');
+
+  const date = new Date(spend.day).toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric',
+  });
+  const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+  const text = [
+    `<b>Today's Spend · ${date}</b>`,
+    `<b>${rupees.format(spend.netSpend)}</b>`,
+    '',
+    `Regular debits: ${rupees.format(spend.debits)}`,
+    `Credits: −${rupees.format(spend.credits)}`,
+    `Emergency debits: ${rupees.format(spend.emergency)}`,
+  ].join('\n');
+  return sendTelegramMessage(chatId, text);
 }
 
 export interface MonthlySummaryData {
