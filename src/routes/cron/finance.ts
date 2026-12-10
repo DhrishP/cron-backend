@@ -1,6 +1,10 @@
 import { Router, Request, Response } from 'express';
+import { MongoServerError } from 'mongodb';
+import { getDb } from '../../db/mongo.js';
 import { logCronExecution, logInfo, logError } from '../../services/logger.js';
+import { getDailySpend } from '../../services/transactions.service.js';
 import {
+  sendDailySpendAlert,
   sendMonthlySummaryAlert,
   MonthlySummaryData,
   fetchMonthlySummaryFromDb,
@@ -10,6 +14,38 @@ import {
 import { CronJobResponse } from '../../types/index.js';
 
 export const financeCronRouter = Router();
+
+financeCronRouter.post('/daily-spend', async (_req: Request, res: Response) => {
+  const jobName = 'finance-daily-spend';
+  const start = Date.now();
+
+  try {
+    const spend = await getDailySpend(new Date(start));
+    const db = await getDb();
+    const deliveries = db.collection<{ _id: string; claimedAt: Date }>('daily_spend_notifications');
+    try {
+      await deliveries.insertOne({ _id: spend.day, claimedAt: new Date(start) });
+    } catch (error) {
+      if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+      res.json({ success: true, duplicate: true });
+      return;
+    }
+
+    try {
+      if (!await sendDailySpendAlert(spend)) throw new Error('Telegram delivery failed');
+    } catch (error) {
+      await deliveries.deleteOne({ _id: spend.day });
+      throw error;
+    }
+
+    logCronExecution(jobName, Date.now() - start, 'success', { day: spend.day });
+    res.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    logCronExecution(jobName, Date.now() - start, 'failed', { error: message });
+    res.status(500).json({ success: false, error: 'Daily spend notification failed' });
+  }
+});
 
 /**
  * Endpoint for cron-job.org to trigger monthly financial summary
