@@ -16,12 +16,21 @@ export interface TransactionFilterOptions {
   sortOrder?: 'asc' | 'desc';
 }
 
+const istOffset = 5.5 * 60 * 60 * 1000;
+
 export function getISTMonthRange(month: number, year: number): { start: Date; end: Date } {
-  // IST is UTC + 5:30.
-  // 1st day of month 00:00:00 IST is previous month's last day 18:30:00 UTC.
-  const start = new Date(Date.UTC(year, month, 1, 0, 0, 0) - 5.5 * 3600 * 1000);
-  const end = new Date(Date.UTC(year, month + 1, 1, 0, 0, 0) - 5.5 * 3600 * 1000);
+  const start = new Date(Date.UTC(year, month, 1) - istOffset);
+  const end = new Date(Date.UTC(year, month + 1, 1) - istOffset);
   return { start, end };
+}
+
+function inDateRange(start: Date, end: Date): Filter<TransactionDoc> {
+  return {
+    $or: [
+      { date: { $gte: start, $lt: end } },
+      { date: { $gte: start.toISOString(), $lt: end.toISOString() } },
+    ],
+  } as Filter<TransactionDoc>;
 }
 
 export async function createTransaction(
@@ -49,7 +58,7 @@ export async function getTransactions(options: TransactionFilterOptions = {}): P
 
   if (options.year !== undefined && options.month !== undefined) {
     const { start, end } = getISTMonthRange(options.month, options.year);
-    query.date = { $gte: start, $lt: end };
+    query.$and = [inDateRange(start, end)];
   } else if (options.year !== undefined) {
     const { start } = getISTMonthRange(0, options.year);
     const { end } = getISTMonthRange(11, options.year);
@@ -198,6 +207,31 @@ export async function amortizeTransaction(
   return col.findOne({ _id: objectId });
 }
 
+export async function getDailySpend(now = new Date()) {
+  const day = new Date(now.getTime() + istOffset);
+  const start = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()) - istOffset);
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  const collection = await getTransactionsCollection();
+  const transactions = await collection.find(inDateRange(start, end))
+    .project<Pick<TransactionDoc, 'type' | 'tag' | 'amount'>>({ type: 1, tag: 1, amount: 1 })
+    .toArray();
+
+  const totals = { debits: 0, credits: 0, emergency: 0 };
+  for (const { type, tag, amount } of transactions) {
+    const normalizedTag = tag?.toLowerCase();
+    if (normalizedTag === 'transfer' || normalizedTag?.includes('amortized')) continue;
+    if (type === 'credit') totals.credits += amount;
+    else if (type === 'debit' && tag === 'Emergency') totals.emergency += amount;
+    else if (type === 'debit') totals.debits += amount;
+  }
+
+  return {
+    day: day.toISOString().slice(0, 10),
+    ...totals,
+    netSpend: Math.round((totals.debits - totals.credits + totals.emergency) * 100) / 100,
+  };
+}
+
 export async function getMonthlyCashFlowMetrics(month: number, year: number): Promise<{
   actualCashDebited: number;
   totalCredited: number;
@@ -211,14 +245,7 @@ export async function getMonthlyCashFlowMetrics(month: number, year: number): Pr
   const col = await getTransactionsCollection();
   const { start, end } = getISTMonthRange(month, year);
 
-  const txs = await col
-    .find({
-      $or: [
-        { date: { $gte: start, $lt: end } },
-        { date: { $gte: start.toISOString(), $lt: end.toISOString() } },
-      ],
-    } as Filter<TransactionDoc>)
-    .toArray();
+  const txs = await col.find(inDateRange(start, end)).toArray();
 
   let actualCashDebited = 0;
   let totalCredited = 0;
