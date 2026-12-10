@@ -109,6 +109,7 @@ export async function sendMonthlySummaryAlert(summary: MonthlySummaryData, targe
     `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
     `🏦 <b>Bank Cash Flow (Real Money):</b>\n` +
     `  • 💸 <b>Actual Spent (Debited):</b> ₹${summary.totalDebited.toLocaleString('en-IN')}\n` +
+    `    - <b>Emergency Debits:</b> ₹${summary.emergencySpends.toLocaleString('en-IN')}\n` +
     `  • 💰 <b>Received (Credited):</b> ₹${summary.totalCredited.toLocaleString('en-IN')}\n` +
     `  • ⚖️ <b>Net Cash Flow:</b> ${netSign}₹${Math.abs(net).toLocaleString('en-IN')} (<i>${netLabel}</i>)\n` +
     `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
@@ -116,7 +117,7 @@ export async function sendMonthlySummaryAlert(summary: MonthlySummaryData, targe
     `  • 🔥 <b>Effective Monthly Burn:</b> ₹${summary.effectiveMonthlyBurn.toLocaleString('en-IN')}\n` +
     `    - <b>Regular Spends:</b> ₹${summary.normalSpends.toLocaleString('en-IN')}\n` +
     `    - <b>Subscriptions & Amortized:</b> ₹${subsBurn.toLocaleString('en-IN')}/mo\n` +
-    `    - <b>Emergencies:</b> ₹${summary.emergencySpends.toLocaleString('en-IN')}\n` +
+    `    - <b>Credits:</b> −₹${summary.totalCredited.toLocaleString('en-IN')}\n` +
     `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
     `📝 <b>Total Transactions Logged:</b> ${summary.transactionCount}`;
 
