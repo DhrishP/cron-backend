@@ -1,0 +1,9 @@
+name = "spends-daily-notification"
+main = "worker.js"
+compatibility_date = "2026-12-13"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+# 10:00 p.m. IST, with a second attempt at 10:10 p.m. if delivery failed.
+crons = ["30,40 16 * * *"]
