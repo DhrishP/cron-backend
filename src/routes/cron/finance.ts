@@ -18,13 +18,25 @@ export const financeCronRouter = Router();
 financeCronRouter.post('/daily-spend', async (_req: Request, res: Response) => {
   const jobName = 'finance-daily-spend';
   const start = Date.now();
+  const windowStart = new Date(start).setUTCHours(16, 30, 0, 0); // 10:00 p.m. IST
+  const windowEnd = windowStart + 30 * 60_000;
+
+  if (start < windowStart || start >= windowEnd) {
+    res.json({ success: true, skipped: 'outside-delivery-window' });
+    return;
+  }
 
   try {
     const spend = await getDailySpend(new Date(start));
     const db = await getDb();
     const deliveries = db.collection<{ _id: string; claimedAt: Date }>('daily_spend_notifications');
     try {
-      await deliveries.insertOne({ _id: spend.day, claimedAt: new Date(start) });
+      // Replace an earlier out-of-window claim from the old scheduler.
+      await deliveries.updateOne(
+        { _id: spend.day, claimedAt: { $lt: new Date(windowStart) } },
+        { $set: { claimedAt: new Date(start) } },
+        { upsert: true },
+      );
     } catch (error) {
       if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
       res.json({ success: true, duplicate: true });
@@ -34,7 +46,7 @@ financeCronRouter.post('/daily-spend', async (_req: Request, res: Response) => {
     try {
       if (!await sendDailySpendAlert(spend)) throw new Error('Telegram delivery failed');
     } catch (error) {
-      await deliveries.deleteOne({ _id: spend.day });
+      await deliveries.deleteOne({ _id: spend.day, claimedAt: new Date(start) });
       throw error;
     }
 
