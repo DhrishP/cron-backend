@@ -3,9 +3,12 @@ import { logInfo } from '../services/logger.js';
 
 export function requireCronAuth(req: Request, res: Response, next: NextFunction): void {
   const configuredSecret = process.env.CRON_SECRET;
+  const dailySpendSecret = req.method === 'POST' && req.path === '/finance/daily-spend'
+    ? process.env.DAILY_SPEND_CRON_SECRET
+    : undefined;
 
   // In development without configured secret, allow pass-through
-  if (!configuredSecret && process.env.NODE_ENV !== 'production') {
+  if (!configuredSecret && !dailySpendSecret && process.env.NODE_ENV !== 'production') {
     next();
     return;
   }
@@ -20,7 +23,7 @@ export function requireCronAuth(req: Request, res: Response, next: NextFunction)
     providedToken = cronSecretHeader.trim();
   }
 
-  if (!providedToken || providedToken !== configuredSecret) {
+  if (!providedToken || (providedToken !== configuredSecret && providedToken !== dailySpendSecret)) {
     logInfo('Unauthorized cron access attempt', {
       ip: req.ip,
       path: req.originalUrl,
